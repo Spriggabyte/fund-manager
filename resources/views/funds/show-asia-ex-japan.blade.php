@@ -2073,13 +2073,12 @@
                     return lines;
                 };
 
-                meta.data.forEach((arc, i) => {
+                const labels = meta.data.map((arc, i) => {
                     const mid = (arc.startAngle + arc.endAngle) / 2;
                     const r = arc.outerRadius + 12;
                     const x = arc.x + Math.cos(mid) * r;
                     const y = arc.y + Math.sin(mid) * r;
-                    ctx.textAlign = Math.cos(mid) < -0.05 ? 'right' : (Math.cos(mid) > 0.05 ? 'left' : 'center');
-                    ctx.textBaseline = 'middle';
+                    const align = Math.cos(mid) < -0.05 ? 'right' : (Math.cos(mid) > 0.05 ? 'left' : 'center');
                     const name = countryData[i].name;
                     const pct = Number(countryData[i].value).toFixed(1) + '%';
                     // QC card 317 reference: labels above the pie's
@@ -2088,8 +2087,43 @@
                     // the rest run on one line, width-wrapped.
                     const stacked = Math.sin(mid) < -0.4 || Math.cos(mid) > 0.05;
                     const lines = stacked ? [...wrap(name), pct] : wrap(name + ' ' + pct);
-                    lines.forEach((lineText, li) => {
-                        ctx.fillText(lineText, x, y + (li - (lines.length - 1) / 2) * LINE_HEIGHT);
+                    const width = Math.max(...lines.map(l => ctx.measureText(l).width));
+                    const left = align === 'right' ? x - width : (align === 'left' ? x : x - width / 2);
+                    return { lines, x, y, align, left, right: left + width, height: lines.length * LINE_HEIGHT };
+                });
+
+                // Client amend 2 Dec 2026: each label sits at its own
+                // slice's mid-angle, so two neighbouring slices near the
+                // bottom of the pie ("United States of America 8.8%" over
+                // "Taiwan, Province of China 9.9%") ran into each other.
+                // Any two labels that share a horizontal span and sit
+                // closer than LABEL_GAP are moved apart vertically, half
+                // the shortfall each — nothing is keyed to this month's
+                // countries or figures.
+                const LABEL_GAP = 3;
+                for (let pass = 0; pass < 8; pass++) {
+                    let moved = false;
+                    const byY = [...labels].sort((a, b) => a.y - b.y);
+                    for (let a = 0; a < byY.length; a++) {
+                        for (let b = a + 1; b < byY.length; b++) {
+                            const upper = byY[a], lower = byY[b];
+                            if (upper.right <= lower.left || lower.right <= upper.left) continue;
+                            const shortfall = (upper.y + upper.height / 2 + LABEL_GAP) - (lower.y - lower.height / 2);
+                            if (shortfall > 0.01) {
+                                upper.y -= shortfall / 2;
+                                lower.y += shortfall / 2;
+                                moved = true;
+                            }
+                        }
+                    }
+                    if (!moved) break;
+                }
+
+                ctx.textBaseline = 'middle';
+                labels.forEach(label => {
+                    ctx.textAlign = label.align;
+                    label.lines.forEach((lineText, li) => {
+                        ctx.fillText(lineText, label.x, label.y + (li - (label.lines.length - 1) / 2) * LINE_HEIGHT);
                     });
                 });
                 ctx.restore();

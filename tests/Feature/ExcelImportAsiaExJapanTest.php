@@ -33,12 +33,15 @@ class ExcelImportAsiaExJapanTest extends TestCase
         parent::tearDown();
     }
 
-    private function makeXlsx(array $rows, string $name): string
+    private function makeXlsx(array $rows, string $name, array $details = []): string
     {
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Data Set');
         $sheet->fromArray($rows, null, 'A1', true);
+        if ($details) {
+            $spreadsheet->createSheet()->setTitle('Details')->fromArray($details, null, 'A1', true);
+        }
 
         $path = sys_get_temp_dir()."/{$name}.xlsx";
         (new Xlsx($spreadsheet))->save($path);
@@ -302,6 +305,56 @@ class ExcelImportAsiaExJapanTest extends TestCase
         $this->assertEquals(131.68, $performance[1]['fund']);
         $this->assertEquals(152.47, $performance[1]['benchmark']);
         $this->assertEquals(130.42, $performance[1]['peerGroup']);
+    }
+
+    /**
+     * The November 2026 export was run with Statistic "GROSS" (cumulative
+     * return, 0.2194) in place of "INDEX_100" (121.94), which flattened the
+     * chart onto zero and printed "$ 0" end values. The Details sheet names
+     * the statistic, so the importer rebases those returns to the index.
+     */
+    public function test_cumulative_return_price_graph_is_rebased_to_the_hundred_index(): void
+    {
+        $fund = Fund::factory()->create(['template' => 'show-asia-ex-japan']);
+
+        $path = $this->makeXlsx([
+            ['Start Date', 'Description', '879 Fund Price (1st) [FASFR USD HRD]', '879 Fund Benchmark [MSCI ASIA USD]', '879 Fund Benchmark (2nd) [AXJPG]'],
+            [44404, 'Jul 2021', 0.0268, 0.0230222819, -0.0055],
+            [44404, 'Nov 2026', 0.2194, 0.3916006652, 0.1550092103],
+        ], 'asia_price_graph_gross', [
+            ['Parameters - ', null],
+            ['     Statistic*', 'GROSS [CUMULATIVE - Cumulative Return (sometimes called Gross/Unannualised)]'],
+        ]);
+        (new PriceGraphImporter)->import($fund, $path);
+        $fund->save();
+
+        $chart = $fund->fresh()->chart_data;
+
+        $this->assertEquals(102.68, $chart['performanceData'][0]['fund']);
+        $this->assertEquals(99.45, $chart['performanceData'][0]['peerGroup']);
+        $this->assertEquals(121.94, $chart['performanceData'][1]['fund']);
+        $this->assertEquals(139.16, $chart['performanceData'][1]['benchmark']);
+        $this->assertEquals(115.5, $chart['performanceData'][1]['peerGroup']);
+        $this->assertEquals(121.94, $chart['portfolioData'][1]['fund']);
+    }
+
+    /**
+     * An INDEX_100 export is stored as it arrives, whatever its magnitude.
+     */
+    public function test_index_price_graph_is_not_rebased(): void
+    {
+        $fund = Fund::factory()->create(['template' => 'show-asia-ex-japan']);
+
+        $path = $this->makeXlsx([
+            ['Start Date', 'Description', '879 Fund Price (1st) [FASFR USD HRD]', '879 Fund Benchmark [MSCI ASIA USD]', '879 Fund Benchmark (2nd) [AXJPG]'],
+            [44404, 'Jul 2021', 102.68, 102.3022281918, 99.45],
+        ], 'asia_price_graph_index', [
+            ['Parameters - ', null],
+            ['     Statistic*', 'INDEX_100 [INDEX_100 - Index with Base of 100 At Start Date]'],
+        ]);
+        (new PriceGraphImporter)->import($fund, $path);
+
+        $this->assertEquals(102.68, $fund->chart_data['performanceData'][0]['fund']);
     }
 
     /**

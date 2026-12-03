@@ -4,6 +4,7 @@ namespace App\Services\FundImport;
 
 use App\Models\Fund;
 use Carbon\Carbon;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class PriceGraphImporter extends AbstractExcelImporter
 {
@@ -27,6 +28,13 @@ class PriceGraphImporter extends AbstractExcelImporter
             $headers[] = $cell->getValue();
         }
 
+        // Every chart reads the series as an index based at 100. An export
+        // run with the cumulative-return statistic carries 0.2194 where the
+        // index export carries 121.94 (879, November 2026), so those values
+        // are rebased before they are stored.
+        $rebase = $this->exportsCumulativeReturns($sheet);
+        $value = fn ($cell): float => round($rebase ? (1 + (float) $cell) * 100 : (float) $cell, 2);
+
         // Column layout: A=Start Date, B=Description, C=Fund, D=Benchmark, E=ECPI/Inflation,
         // F/G=optional extras (bonds, peer)
         $portfolioData = [];
@@ -45,19 +53,19 @@ class PriceGraphImporter extends AbstractExcelImporter
             $entry = ['date' => $date ?? $description];
 
             if (isset($cells[2]) && is_numeric($cells[2])) {
-                $entry['fund'] = round((float) $cells[2], 2);
+                $entry['fund'] = $value($cells[2]);
             }
             if (isset($cells[3]) && is_numeric($cells[3])) {
-                $entry['benchmark'] = round((float) $cells[3], 2);
+                $entry['benchmark'] = $value($cells[3]);
             }
             if (isset($cells[4]) && is_numeric($cells[4])) {
-                $entry['inflation'] = round((float) $cells[4], 2);
+                $entry['inflation'] = $value($cells[4]);
             }
             if (isset($cells[5]) && is_numeric($cells[5])) {
-                $entry['bonds'] = round((float) $cells[5], 2);
+                $entry['bonds'] = $value($cells[5]);
             }
             if (isset($cells[6]) && is_numeric($cells[6])) {
-                $entry['peer'] = round((float) $cells[6], 2);
+                $entry['peer'] = $value($cells[6]);
             }
 
             $portfolioData[] = $entry;
@@ -190,6 +198,30 @@ class PriceGraphImporter extends AbstractExcelImporter
             && ! empty($chartData['performanceData'])) {
             $this->fillFeederInceptionColumns($fund, $chartData['performanceData']);
         }
+    }
+
+    /**
+     * Whether the export was run with the "GROSS" (cumulative return)
+     * statistic instead of "INDEX_100". The Details sheet lists the export's
+     * parameters, e.g. "Statistic*" => "GROSS [CUMULATIVE - Cumulative
+     * Return (sometimes called Gross/Unannualised)]". The parameter is read
+     * rather than the values' size: an index series can legitimately fall
+     * towards zero, a return series cannot say which it is.
+     */
+    private function exportsCumulativeReturns(Worksheet $dataSet): bool
+    {
+        $details = $dataSet->getParent()?->getSheetByName('Details');
+        if ($details === null) {
+            return false;
+        }
+
+        foreach ($details->toArray(null, false, false, false) as $row) {
+            if (str_starts_with(trim((string) ($row[0] ?? '')), 'Statistic')) {
+                return str_starts_with(strtoupper(trim((string) ($row[1] ?? ''))), 'GROSS');
+            }
+        }
+
+        return false;
     }
 
     /**
