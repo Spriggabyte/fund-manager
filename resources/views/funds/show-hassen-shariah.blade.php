@@ -555,10 +555,14 @@
             width: 19.95%;
             padding-left: 1.38mm;
         }
+        /* Client amend 3 Dec 2026: the % OF FUND column is centred (it was
+           left-aligned at 1.09mm, per the July reference). Header and
+           figures share the centre line, so the padding is symmetric. */
         .top10-table .foord-table td:nth-child(4),
         .top10-table .foord-table th:nth-child(4) {
-            text-align: left;
+            text-align: center;
             padding-left: 1.09mm;
+            padding-right: 1.09mm;
         }
         .top10-table .foord-table tbody tr td { background-color: var(--row-grey-2); }
 
