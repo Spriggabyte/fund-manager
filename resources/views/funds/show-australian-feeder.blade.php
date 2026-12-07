@@ -597,8 +597,12 @@
         }
         .top10-table .foord-table td:nth-child(4),
         .top10-table .foord-table th:nth-child(4) {
-            text-align: left;
+            /* Client amend 2026-12-04: % OF FUND centred in its column,
+               as on the 878 and the other international sheets (the 880
+               reference sets it left). */
+            text-align: center;
             padding-left: 1.09mm;
+            padding-right: 1.09mm;
         }
         .top10-table .foord-table tbody tr td { background-color: var(--row-grey-2); }
 
