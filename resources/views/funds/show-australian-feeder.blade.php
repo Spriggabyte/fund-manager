@@ -1540,7 +1540,7 @@
                             </h3>
                             {{-- 880 reference: a bold line between the section
                                  heading and the table. --}}
-                            <div class="perf-disclaimer">Past performance is not a guide to future performance</div>
+                            <div class="perf-disclaimer">Past performance is not indicative of future performance.</div>
                             <div class="table-wrapper">
                                 <table class="foord-table perf-table">
                                     <thead>
